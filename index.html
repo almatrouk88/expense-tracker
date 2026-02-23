@@ -1,0 +1,2303 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="المصروفات">
+    <meta name="theme-color" content="#533483">
+    <link rel="manifest" href="./manifest.json">
+    <link rel="apple-touch-icon" href="./icon-192.png">
+    <title>تتبع المصروفات</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        /* ===== CSS Variables (Light/Dark Theme) ===== */
+        :root {
+            --bg-primary: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            --bg-card: rgba(255,255,255,0.1);
+            --bg-card-hover: rgba(255,255,255,0.15);
+            --bg-modal: #1a1a2e;
+            --bg-modal-header: #16213e;
+            --bg-input: rgba(255,255,255,0.1);
+            --bg-section: rgba(255,255,255,0.05);
+            --color-text: #ffffff;
+            --color-text2: rgba(255,255,255,0.7);
+            --color-text3: rgba(255,255,255,0.5);
+            --color-border: rgba(255,255,255,0.2);
+            --color-placeholder: rgba(255,255,255,0.5);
+            --header-bg: linear-gradient(135deg, #0f3460 0%, #533483 100%);
+            --toggle-bg: rgba(255,255,255,0.2);
+            --shadow: 0 4px 15px rgba(0,0,0,0.3);
+            --shadow-sm: 0 2px 8px rgba(0,0,0,0.2);
+            --chart-text: #ffffff;
+            --chart-grid: rgba(255,255,255,0.1);
+        }
+
+        [data-theme="light"] {
+            --bg-primary: linear-gradient(135deg, #f0f4f8 0%, #e2e8f0 100%);
+            --bg-card: rgba(0,0,0,0.05);
+            --bg-card-hover: rgba(0,0,0,0.08);
+            --bg-modal: #ffffff;
+            --bg-modal-header: #f8fafc;
+            --bg-input: rgba(0,0,0,0.07);
+            --bg-section: rgba(0,0,0,0.03);
+            --color-text: #1a1a2e;
+            --color-text2: rgba(0,0,0,0.65);
+            --color-text3: rgba(0,0,0,0.45);
+            --color-border: rgba(0,0,0,0.15);
+            --color-placeholder: rgba(0,0,0,0.4);
+            --header-bg: linear-gradient(135deg, #0f3460 0%, #533483 100%);
+            --toggle-bg: rgba(0,0,0,0.15);
+            --shadow: 0 4px 15px rgba(0,0,0,0.1);
+            --shadow-sm: 0 2px 8px rgba(0,0,0,0.08);
+            --chart-text: #1a1a2e;
+            --chart-grid: rgba(0,0,0,0.1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+        }
+
+        body {
+            background: var(--bg-primary);
+            min-height: 100vh;
+            color: var(--color-text);
+            padding-bottom: 100px;
+            transition: background 0.3s ease, color 0.3s ease;
+        }
+
+        /* ===== Header ===== */
+        .header {
+            background: var(--header-bg);
+            padding: 15px 20px;
+            text-align: center;
+            box-shadow: var(--shadow);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 3px;
+        }
+
+        .header h1 {
+            font-size: 1.4rem;
+            flex: 1;
+            text-align: center;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .theme-toggle, .settings-btn {
+            background: var(--toggle-bg);
+            border: none;
+            color: #fff;
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            font-size: 1.1rem;
+            cursor: pointer;
+            transition: background 0.2s;
+            flex-shrink: 0;
+        }
+
+        .theme-toggle:active, .settings-btn:active {
+            background: rgba(255,255,255,0.35);
+        }
+
+        .offline-badge {
+            display: none;
+            background: #e17055;
+            padding: 4px 10px;
+            border-radius: 10px;
+            font-size: 0.78rem;
+            margin-top: 5px;
+        }
+
+        .offline-badge.show {
+            display: inline-block;
+        }
+
+        /* ===== Settings Panel ===== */
+        .settings-panel {
+            display: none;
+            background: rgba(0,0,0,0.4);
+            padding: 15px 20px;
+            border-bottom: 1px solid var(--color-border);
+        }
+
+        .settings-panel.show {
+            display: block;
+        }
+
+        .settings-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid var(--color-border);
+            font-size: 0.95rem;
+            color: #fff;
+        }
+
+        .settings-item:last-child {
+            border-bottom: none;
+        }
+
+        .settings-item button {
+            background: rgba(108,92,231,0.7);
+            color: #fff;
+            border: none;
+            padding: 7px 15px;
+            border-radius: 15px;
+            font-size: 0.85rem;
+            cursor: pointer;
+        }
+
+        /* Toggle Switch */
+        .switch {
+            position: relative;
+            width: 48px;
+            height: 26px;
+            flex-shrink: 0;
+        }
+
+        .switch input { display: none; }
+
+        .slider {
+            position: absolute;
+            inset: 0;
+            background: rgba(255,255,255,0.3);
+            border-radius: 26px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        .slider:before {
+            content: '';
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            left: 3px;
+            bottom: 3px;
+            background: #fff;
+            border-radius: 50%;
+            transition: 0.3s;
+        }
+
+        input:checked + .slider { background: #6c5ce7; }
+        input:checked + .slider:before { transform: translateX(22px); }
+
+        /* ===== Income Section ===== */
+        .income-section {
+            background: linear-gradient(135deg, #00b894 0%, #00cec9 100%);
+            margin: 15px;
+            padding: 18px;
+            border-radius: 15px;
+            box-shadow: var(--shadow);
+        }
+
+        .income-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .income-header label {
+            font-size: 1.05rem;
+            font-weight: bold;
+        }
+
+        .income-add-btn {
+            background: rgba(255,255,255,0.25);
+            color: #fff;
+            border: none;
+            padding: 7px 14px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+
+        .income-sources-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .income-source-item {
+            background: rgba(255,255,255,0.2);
+            border-radius: 10px;
+            padding: 10px 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .income-source-name {
+            flex: 1;
+            font-size: 0.9rem;
+        }
+
+        .income-source-amount {
+            font-weight: bold;
+            font-size: 0.95rem;
+        }
+
+        .income-source-edit, .income-source-delete {
+            background: rgba(255,255,255,0.25);
+            border: none;
+            color: #fff;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 0.85rem;
+            flex-shrink: 0;
+        }
+
+        .income-total-row {
+            background: rgba(255,255,255,0.25);
+            border-radius: 10px;
+            padding: 10px 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-weight: bold;
+        }
+
+        .income-empty {
+            text-align: center;
+            padding: 10px;
+            opacity: 0.8;
+            font-size: 0.9rem;
+        }
+
+        /* ===== Summary Cards ===== */
+        .summary-cards {
+            display: flex;
+            gap: 10px;
+            margin: 15px;
+        }
+
+        .summary-card {
+            flex: 1;
+            padding: 14px 10px;
+            border-radius: 15px;
+            text-align: center;
+        }
+
+        .summary-card.income-display {
+            background: linear-gradient(135deg, #00b894 0%, #00cec9 100%);
+        }
+
+        .summary-card.expenses {
+            background: linear-gradient(135deg, #e17055 0%, #d63031 100%);
+        }
+
+        .summary-card.remaining {
+            background: linear-gradient(135deg, #0984e3 0%, #6c5ce7 100%);
+        }
+
+        .summary-card h3 {
+            font-size: 0.78rem;
+            margin-bottom: 5px;
+            opacity: 0.9;
+        }
+
+        .summary-card .amount {
+            font-size: 1.1rem;
+            font-weight: bold;
+        }
+
+        /* ===== Charts Section ===== */
+        .charts-section {
+            margin: 15px;
+        }
+
+        .section-toggle {
+            background: var(--bg-card);
+            padding: 13px 16px;
+            border-radius: 12px;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.95rem;
+            border: 1px solid var(--color-border);
+        }
+
+        .section-toggle:active {
+            background: var(--bg-card-hover);
+        }
+
+        .charts-container {
+            margin-top: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .chart-card {
+            background: var(--bg-section);
+            border-radius: 15px;
+            padding: 18px;
+            border: 1px solid var(--color-border);
+        }
+
+        .chart-card h3 {
+            font-size: 0.9rem;
+            margin-bottom: 15px;
+            opacity: 0.85;
+            text-align: center;
+        }
+
+        /* ===== Budgets Section ===== */
+        .budgets-section {
+            margin: 15px;
+        }
+
+        .budgets-container {
+            margin-top: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .budget-item {
+            background: var(--bg-section);
+            border-radius: 12px;
+            padding: 14px;
+            border: 1px solid var(--color-border);
+        }
+
+        .budget-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.88rem;
+            margin-bottom: 8px;
+            color: var(--color-text);
+        }
+
+        .budget-bar-bg {
+            background: var(--bg-card);
+            border-radius: 10px;
+            height: 8px;
+            margin-bottom: 10px;
+            overflow: hidden;
+        }
+
+        .budget-bar-fill {
+            height: 100%;
+            border-radius: 10px;
+            transition: width 0.4s ease;
+        }
+
+        .budget-input {
+            width: 100%;
+            padding: 8px 10px;
+            border-radius: 8px;
+            border: 1px solid var(--color-border);
+            background: var(--bg-input);
+            color: var(--color-text);
+            font-size: 0.88rem;
+        }
+
+        /* ===== Expenses Section ===== */
+        .expenses-section {
+            margin: 15px;
+        }
+
+        .expenses-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .expenses-header h2 {
+            font-size: 1.1rem;
+        }
+
+        .add-btn {
+            background: linear-gradient(135deg, #6c5ce7 0%, #a29bfe 100%);
+            color: #fff;
+            border: none;
+            padding: 10px 22px;
+            border-radius: 25px;
+            font-size: 0.95rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            box-shadow: 0 4px 15px rgba(108, 92, 231, 0.4);
+        }
+
+        /* ===== Search & Filter ===== */
+        .search-filter-section {
+            margin-bottom: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 11px 14px;
+            border-radius: 12px;
+            border: 1px solid var(--color-border);
+            background: var(--bg-input);
+            color: var(--color-text);
+            font-size: 0.95rem;
+        }
+
+        .search-input::placeholder {
+            color: var(--color-placeholder);
+        }
+
+        .filter-row {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .filter-row select, .filter-row input[type="date"] {
+            flex: 1;
+            padding: 9px 10px;
+            border-radius: 10px;
+            border: 1px solid var(--color-border);
+            background: var(--bg-input);
+            color: var(--color-text);
+            font-size: 0.85rem;
+        }
+
+        .filter-row select option {
+            background: #1a1a2e;
+            color: #fff;
+        }
+
+        .filter-row .date-sep {
+            color: var(--color-text2);
+            font-size: 0.85rem;
+            flex-shrink: 0;
+        }
+
+        /* ===== Expense List ===== */
+        .expense-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* Swipe wrapper */
+        .swipe-wrapper {
+            position: relative;
+            border-radius: 15px;
+            overflow: hidden;
+        }
+
+        .swipe-delete-bg {
+            display: none;
+        }
+
+        .expense-item {
+            background: var(--bg-card);
+            padding: 14px;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            position: relative;
+            z-index: 1;
+            will-change: transform;
+            transition: transform 0.2s ease;
+            direction: ltr;
+        }
+
+        .expense-item img {
+            width: 52px;
+            height: 52px;
+            object-fit: cover;
+            border-radius: 10px;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        .expense-item .no-image {
+            width: 52px;
+            height: 52px;
+            background: var(--bg-input);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3rem;
+            flex-shrink: 0;
+        }
+
+        .expense-details {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .expense-details h4 {
+            font-size: 0.92rem;
+            margin-bottom: 3px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: var(--color-text);
+        }
+
+        .expense-details p {
+            font-size: 0.78rem;
+            color: var(--color-text2);
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+
+        .recurring-badge {
+            font-size: 0.7rem;
+            background: rgba(108,92,231,0.35);
+            border-radius: 6px;
+            padding: 1px 5px;
+        }
+
+        .expense-amount {
+            font-size: 0.95rem;
+            font-weight: bold;
+            color: #ff7675;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .expense-actions {
+            display: flex;
+            flex-direction: row;
+            gap: 5px;
+            flex-shrink: 0;
+            align-items: center;
+        }
+
+        .edit-btn, .delete-btn {
+            border: none;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .edit-btn {
+            background: rgba(108,92,231,0.6);
+            color: #fff;
+        }
+
+        .delete-btn {
+            background: rgba(214,48,49,0.6);
+            color: #fff;
+        }
+
+        /* ===== Export Options ===== */
+        .export-options {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin-top: 15px;
+        }
+
+        .export-btn {
+            flex: 1;
+            min-width: 90px;
+            background: var(--bg-card);
+            color: var(--color-text);
+            border: 1px solid var(--color-border);
+            padding: 9px 12px;
+            border-radius: 20px;
+            font-size: 0.82rem;
+            cursor: pointer;
+            text-align: center;
+        }
+
+        .export-btn:active {
+            background: var(--bg-card-hover);
+        }
+
+        /* ===== Empty State ===== */
+        .empty-state {
+            text-align: center;
+            padding: 45px 20px;
+            opacity: 0.6;
+        }
+
+        .empty-state .icon {
+            font-size: 3.5rem;
+            margin-bottom: 12px;
+        }
+
+        .empty-state p {
+            font-size: 0.95rem;
+        }
+
+        /* ===== Currency ===== */
+        .currency {
+            direction: ltr;
+            display: inline;
+        }
+
+        /* ===== Modal ===== */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.75);
+            z-index: 1000;
+            justify-content: center;
+            align-items: flex-end;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: var(--bg-modal);
+            padding: 22px;
+            border-radius: 22px 22px 0 0;
+            width: 100%;
+            max-height: 92vh;
+            overflow-y: auto;
+            animation: slideUp 0.3s ease;
+        }
+
+        @keyframes slideUp {
+            from { transform: translateY(100%); }
+            to { transform: translateY(0); }
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 18px;
+        }
+
+        .modal-header h3 {
+            font-size: 1.2rem;
+            color: var(--color-text);
+        }
+
+        .close-btn {
+            background: var(--bg-input);
+            border: none;
+            color: var(--color-text);
+            font-size: 1.4rem;
+            cursor: pointer;
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+        }
+
+        .form-group {
+            margin-bottom: 14px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 7px;
+            font-size: 0.9rem;
+            color: var(--color-text);
+        }
+
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 13px;
+            border: 1px solid var(--color-border);
+            border-radius: 11px;
+            font-size: 0.95rem;
+            background: var(--bg-input);
+            color: var(--color-text);
+        }
+
+        .form-group select option {
+            background: #1a1a2e;
+            color: #fff;
+        }
+
+        .form-group input::placeholder {
+            color: var(--color-placeholder);
+        }
+
+        .toggle-label {
+            display: flex !important;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            margin-bottom: 0 !important;
+        }
+
+        .toggle-label input[type="checkbox"] {
+            width: auto;
+            padding: 0;
+        }
+
+        .image-buttons {
+            display: flex;
+            gap: 10px;
+        }
+
+        .image-btn {
+            flex: 1;
+            padding: 18px 12px;
+            border: 2px dashed var(--color-border);
+            border-radius: 14px;
+            background: var(--bg-section);
+            color: var(--color-text);
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.3s;
+        }
+
+        .image-btn:active {
+            border-color: #6c5ce7;
+            background: rgba(108, 92, 231, 0.2);
+        }
+
+        .image-btn .icon {
+            font-size: 1.8rem;
+            margin-bottom: 6px;
+        }
+
+        .image-btn span {
+            display: block;
+            font-size: 0.85rem;
+        }
+
+        .preview-container {
+            position: relative;
+            margin-top: 10px;
+            display: none;
+        }
+
+        .preview-container.show { display: block; }
+
+        .preview-image {
+            width: 100%;
+            max-height: 190px;
+            object-fit: contain;
+            border-radius: 11px;
+        }
+
+        .remove-preview {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            background: rgba(214, 48, 49, 0.9);
+            color: #fff;
+            border: none;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 1.1rem;
+        }
+
+        .submit-btn {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #00b894 0%, #00cec9 100%);
+            color: #fff;
+            border: none;
+            border-radius: 11px;
+            font-size: 1.05rem;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 8px;
+        }
+
+        /* ===== Image Viewer ===== */
+        .image-viewer {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.95);
+            z-index: 2000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .image-viewer.active { display: flex; }
+
+        .image-viewer img {
+            max-width: 95%;
+            max-height: 95%;
+            object-fit: contain;
+        }
+
+        .image-viewer .close-viewer {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: #fff;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            font-size: 1.4rem;
+            cursor: pointer;
+        }
+
+        /* ===== Install Prompt ===== */
+        .install-prompt {
+            display: none;
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(135deg, #6c5ce7 0%, #a29bfe 100%);
+            padding: 14px 18px;
+            z-index: 500;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .install-prompt.show { display: flex; }
+
+        .install-prompt p {
+            flex: 1;
+            font-size: 0.9rem;
+            color: #fff;
+        }
+
+        .install-prompt button {
+            padding: 9px 18px;
+            border: none;
+            border-radius: 18px;
+            font-size: 0.88rem;
+            cursor: pointer;
+        }
+
+        .install-prompt .install-btn { background: #fff; color: #6c5ce7; font-weight: bold; }
+        .install-prompt .close-install { background: transparent; color: #fff; }
+
+        /* ===== PIN Overlay ===== */
+        .pin-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #1a1a2e 0%, #0f3460 100%);
+            z-index: 9999;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .pin-overlay.show { display: flex; }
+
+        .pin-container {
+            text-align: center;
+            padding: 30px 20px;
+            width: 100%;
+            max-width: 320px;
+        }
+
+        .pin-logo {
+            font-size: 3rem;
+            margin-bottom: 12px;
+        }
+
+        .pin-container h2 {
+            color: #fff;
+            font-size: 1.3rem;
+            margin-bottom: 20px;
+        }
+
+        .pin-dots {
+            display: flex;
+            justify-content: center;
+            gap: 14px;
+            margin: 18px 0;
+        }
+
+        .pin-dot {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 2px solid rgba(255,255,255,0.4);
+            transition: background 0.2s, border-color 0.2s;
+        }
+
+        .pin-dot.filled {
+            background: #6c5ce7;
+            border-color: #6c5ce7;
+        }
+
+        .pin-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            max-width: 260px;
+            margin: 0 auto 15px;
+        }
+
+        .pin-grid button {
+            padding: 18px;
+            background: rgba(255,255,255,0.1);
+            border: none;
+            color: #fff;
+            font-size: 1.4rem;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: background 0.2s;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .pin-grid button:active {
+            background: rgba(108,92,231,0.6);
+        }
+
+        .pin-grid .pin-clear {
+            font-size: 0.85rem;
+        }
+
+        .pin-error {
+            color: #e17055;
+            min-height: 20px;
+            font-size: 0.9rem;
+            margin-top: 5px;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px); }
+            75% { transform: translateX(8px); }
+        }
+
+        /* ===== File Inputs ===== */
+        input[type="file"] { display: none; }
+    </style>
+</head>
+<body>
+    <!-- PIN Overlay -->
+    <div class="pin-overlay" id="pinOverlay">
+        <div class="pin-container">
+            <div class="pin-logo">🔒</div>
+            <h2>أدخل رمز PIN</h2>
+            <div class="pin-dots">
+                <span class="pin-dot" id="dot0"></span>
+                <span class="pin-dot" id="dot1"></span>
+                <span class="pin-dot" id="dot2"></span>
+                <span class="pin-dot" id="dot3"></span>
+            </div>
+            <div class="pin-grid">
+                <button onclick="pinInput('1')">1</button>
+                <button onclick="pinInput('2')">2</button>
+                <button onclick="pinInput('3')">3</button>
+                <button onclick="pinInput('4')">4</button>
+                <button onclick="pinInput('5')">5</button>
+                <button onclick="pinInput('6')">6</button>
+                <button onclick="pinInput('7')">7</button>
+                <button onclick="pinInput('8')">8</button>
+                <button onclick="pinInput('9')">9</button>
+                <button onclick="pinInput('clear')" class="pin-clear">مسح</button>
+                <button onclick="pinInput('0')">0</button>
+                <button onclick="pinInput('back')">⌫</button>
+            </div>
+            <p class="pin-error" id="pinError"></p>
+        </div>
+    </div>
+
+    <!-- Main App -->
+    <div id="mainApp">
+        <!-- Header -->
+        <div class="header">
+            <div class="header-top">
+                <button class="settings-btn" onclick="toggleSettings()">⚙️</button>
+                <h1>📊 تتبع المصروفات</h1>
+                <div class="header-actions">
+                    <button class="theme-toggle" id="themeToggleBtn" onclick="toggleTheme()">☀️</button>
+                </div>
+            </div>
+            <p style="font-size:0.85rem;opacity:0.85">إدارة دخلك ومصروفاتك</p>
+            <span class="offline-badge" id="offlineBadge">📴 بدون اتصال</span>
+        </div>
+
+        <!-- Settings Panel -->
+        <div class="settings-panel" id="settingsPanel">
+            <div class="settings-item">
+                <span>🔒 قفل PIN</span>
+                <div style="display:flex;gap:10px;align-items:center">
+                    <button id="changePinBtn" onclick="openSetPinModal()" style="display:none">تغيير PIN</button>
+                    <label class="switch">
+                        <input type="checkbox" id="pinEnabledToggle" onchange="togglePinLock(this.checked)">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Income Section -->
+        <div class="income-section">
+            <div class="income-header">
+                <label>💰 مصادر الدخل</label>
+                <button class="income-add-btn" onclick="openAddIncomeModal()">+ مصدر</button>
+            </div>
+            <div class="income-sources-list" id="incomeSourcesList"></div>
+            <div class="income-total-row">
+                <span>الإجمالي</span>
+                <span id="incomeTotal">0.000 د.ك</span>
+            </div>
+        </div>
+
+        <!-- Summary Cards -->
+        <div class="summary-cards">
+            <div class="summary-card income-display">
+                <h3>الدخل</h3>
+                <div class="amount"><span class="currency" id="displayIncome">0.000</span></div>
+            </div>
+            <div class="summary-card expenses">
+                <h3>المصروفات</h3>
+                <div class="amount"><span class="currency" id="totalExpenses">0.000</span></div>
+            </div>
+            <div class="summary-card remaining">
+                <h3>المتبقي</h3>
+                <div class="amount"><span class="currency" id="remainingAmount">0.000</span></div>
+            </div>
+        </div>
+
+        <!-- Charts Section -->
+        <div class="charts-section">
+            <div class="section-toggle" onclick="toggleCharts()">
+                <span>📊 الرسوم البيانية</span>
+                <span id="chartsToggleIcon">▼</span>
+            </div>
+            <div class="charts-container" id="chartsContainer" style="display:none">
+                <div class="chart-card">
+                    <h3>توزيع المصروفات بالفئة</h3>
+                    <canvas id="pieChart"></canvas>
+                </div>
+                <div class="chart-card">
+                    <h3>مقارنة الأشهر</h3>
+                    <canvas id="barChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Budgets Section -->
+        <div class="budgets-section">
+            <div class="section-toggle" onclick="toggleBudgets()">
+                <span>🎯 ميزانيات الفئات</span>
+                <span id="budgetsToggleIcon">▼</span>
+            </div>
+            <div class="budgets-container" id="budgetsContainer" style="display:none"></div>
+        </div>
+
+        <!-- Expenses Section -->
+        <div class="expenses-section">
+            <div class="expenses-header">
+                <h2>📝 قائمة المصروفات</h2>
+                <button class="add-btn" onclick="openModal()">+ إضافة</button>
+            </div>
+
+            <!-- Search & Filter -->
+            <div class="search-filter-section">
+                <input type="text" class="search-input" id="searchInput" placeholder="🔍 بحث بالوصف أو المبلغ..." oninput="applyFilters()">
+                <div class="filter-row">
+                    <select id="filterCategory" onchange="applyFilters()">
+                        <option value="">جميع الفئات</option>
+                        <option value="طعام">🍔 طعام</option>
+                        <option value="مواصلات">🚗 مواصلات</option>
+                        <option value="فواتير">📄 فواتير</option>
+                        <option value="تسوق">🛒 تسوق</option>
+                        <option value="ترفيه">🎮 ترفيه</option>
+                        <option value="صحة">🏥 صحة</option>
+                        <option value="تعليم">📚 تعليم</option>
+                        <option value="أخرى">📦 أخرى</option>
+                    </select>
+                    <select id="sortOrder" onchange="applyFilters()">
+                        <option value="newest">الأحدث أولاً</option>
+                        <option value="oldest">الأقدم أولاً</option>
+                        <option value="highest">الأعلى مبلغاً</option>
+                        <option value="lowest">الأقل مبلغاً</option>
+                    </select>
+                </div>
+                <div class="filter-row">
+                    <input type="date" id="filterDateFrom" onchange="applyFilters()">
+                    <span class="date-sep">إلى</span>
+                    <input type="date" id="filterDateTo" onchange="applyFilters()">
+                </div>
+            </div>
+
+            <div class="expense-list" id="expenseList">
+                <div class="empty-state">
+                    <div class="icon">📋</div>
+                    <p>لا توجد مصروفات بعد<br>اضغط "+ إضافة" لإضافة مصروف</p>
+                </div>
+            </div>
+
+            <!-- Export Options -->
+            <div class="export-options">
+                <button class="export-btn" onclick="exportTxt()">📤 نص</button>
+                <button class="export-btn" onclick="exportCSV()">📊 CSV</button>
+                <button class="export-btn" onclick="exportBackup()">💾 نسخ</button>
+                <button class="export-btn" onclick="document.getElementById('restoreInput').click()">📥 استعادة</button>
+                <input type="file" id="restoreInput" accept=".json" onchange="importBackup(event)">
+            </div>
+        </div>
+
+        <!-- Install Prompt -->
+        <div class="install-prompt" id="installPrompt">
+            <p>📲 أضف التطبيق للشاشة الرئيسية</p>
+            <button class="install-btn" id="installBtn">تثبيت</button>
+            <button class="close-install" onclick="closeInstallPrompt()">✕</button>
+        </div>
+    </div><!-- end #mainApp -->
+
+    <!-- Add/Edit Expense Modal -->
+    <div class="modal" id="addModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modalTitle">إضافة مصروف جديد</h3>
+                <button class="close-btn" onclick="closeModal()">×</button>
+            </div>
+            <form id="expenseForm" onsubmit="saveExpenseForm(event)">
+                <div class="form-group">
+                    <label>📅 التاريخ</label>
+                    <input type="date" id="expenseDate" required>
+                </div>
+                <div class="form-group">
+                    <label>📝 الوصف</label>
+                    <input type="text" id="expenseDesc" placeholder="مثال: فاتورة الكهرباء" required>
+                </div>
+                <div class="form-group">
+                    <label>📁 الفئة</label>
+                    <select id="expenseCategory" required>
+                        <option value="طعام">🍔 طعام</option>
+                        <option value="مواصلات">🚗 مواصلات</option>
+                        <option value="فواتير">📄 فواتير</option>
+                        <option value="تسوق">🛒 تسوق</option>
+                        <option value="ترفيه">🎮 ترفيه</option>
+                        <option value="صحة">🏥 صحة</option>
+                        <option value="تعليم">📚 تعليم</option>
+                        <option value="أخرى">📦 أخرى</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>💵 المبلغ (د.ك)</label>
+                    <input type="number" id="expenseAmount" placeholder="0.000" step="0.001" inputmode="decimal" required>
+                </div>
+                <div class="form-group">
+                    <label class="toggle-label">
+                        <input type="checkbox" id="expenseRecurring" onchange="toggleRecurringDay()">
+                        <span>🔄 مصروف شهري متكرر</span>
+                    </label>
+                </div>
+                <div class="form-group" id="recurringDayGroup" style="display:none">
+                    <label>يوم الشهر للتكرار (1-28)</label>
+                    <input type="number" id="recurringDay" min="1" max="28" placeholder="مثال: 1">
+                </div>
+                <div class="form-group">
+                    <label>📷 صورة الفاتورة (اختياري)</label>
+                    <div class="image-buttons">
+                        <div class="image-btn" onclick="document.getElementById('cameraInput').click()">
+                            <div class="icon">📸</div>
+                            <span>التقط صورة</span>
+                        </div>
+                        <div class="image-btn" onclick="document.getElementById('galleryInput').click()">
+                            <div class="icon">🖼️</div>
+                            <span>اختر صورة</span>
+                        </div>
+                    </div>
+                    <input type="file" id="cameraInput" accept="image/*" capture="environment" onchange="previewImage(event)">
+                    <input type="file" id="galleryInput" accept="image/*" onchange="previewImage(event)">
+                    <div class="preview-container" id="previewContainer">
+                        <button type="button" class="remove-preview" onclick="removePreview()">×</button>
+                        <img class="preview-image" id="imagePreview">
+                    </div>
+                </div>
+                <button type="submit" class="submit-btn" id="submitBtn">✅ إضافة المصروف</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Income Source Modal -->
+    <div class="modal" id="incomeModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="incomeModalTitle">إضافة مصدر دخل</h3>
+                <button class="close-btn" onclick="closeIncomeModal()">×</button>
+            </div>
+            <div class="form-group">
+                <label>اسم المصدر</label>
+                <input type="text" id="incomeSourceName" placeholder="مثال: الراتب">
+            </div>
+            <div class="form-group">
+                <label>المبلغ (د.ك)</label>
+                <input type="number" id="incomeSourceAmount" placeholder="0.000" step="0.001" inputmode="decimal">
+            </div>
+            <input type="hidden" id="incomeSourceId">
+            <button class="submit-btn" onclick="saveIncomeSource()">✅ حفظ</button>
+        </div>
+    </div>
+
+    <!-- Set PIN Modal -->
+    <div class="modal" id="setPinModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>تعيين رمز PIN</h3>
+                <button class="close-btn" onclick="closeSetPinModal()">×</button>
+            </div>
+            <div class="pin-dots" id="setPinDots" style="justify-content:center;margin:15px 0">
+                <span class="pin-dot" id="sdot0"></span>
+                <span class="pin-dot" id="sdot1"></span>
+                <span class="pin-dot" id="sdot2"></span>
+                <span class="pin-dot" id="sdot3"></span>
+            </div>
+            <p id="setPinStep" style="text-align:center;margin-bottom:15px;font-size:0.9rem;opacity:0.75">الخطوة 1: أدخل PIN الجديد (4 أرقام)</p>
+            <div class="pin-grid">
+                <button onclick="setPinInput('1')">1</button>
+                <button onclick="setPinInput('2')">2</button>
+                <button onclick="setPinInput('3')">3</button>
+                <button onclick="setPinInput('4')">4</button>
+                <button onclick="setPinInput('5')">5</button>
+                <button onclick="setPinInput('6')">6</button>
+                <button onclick="setPinInput('7')">7</button>
+                <button onclick="setPinInput('8')">8</button>
+                <button onclick="setPinInput('9')">9</button>
+                <button onclick="setPinInput('clear')" class="pin-clear">مسح</button>
+                <button onclick="setPinInput('0')">0</button>
+                <button onclick="setPinInput('back')">⌫</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Image Viewer -->
+    <div class="image-viewer" id="imageViewer" onclick="closeImageViewer()">
+        <button class="close-viewer">×</button>
+        <img id="viewerImage" src="">
+    </div>
+
+    <script>
+        // ===== Data State =====
+        let expenses          = JSON.parse(localStorage.getItem('expenses'))          || [];
+        let incomeSources     = JSON.parse(localStorage.getItem('incomeSources'))     || [];
+        let categoryBudgets   = JSON.parse(localStorage.getItem('categoryBudgets'))   || {};
+        let recurringExpenses = JSON.parse(localStorage.getItem('recurringExpenses')) || [];
+        let appSettings       = JSON.parse(localStorage.getItem('appSettings'))       || { theme: 'dark', pin: null, pinEnabled: false };
+        let currentImageData  = null;
+        let editingExpenseId  = null;
+
+        const CATEGORIES = ['طعام','مواصلات','فواتير','تسوق','ترفيه','صحة','تعليم','أخرى'];
+        const CAT_EMOJI  = {'طعام':'🍔','مواصلات':'🚗','فواتير':'📄','تسوق':'🛒','ترفيه':'🎮','صحة':'🏥','تعليم':'📚','أخرى':'📦'};
+
+        // ===== Helper =====
+        function getTotalIncome() {
+            return incomeSources.reduce((s, x) => s + x.amount, 0);
+        }
+
+        // ===== Migration from old data =====
+        function migrateOldData() {
+            const oldIncome = parseFloat(localStorage.getItem('totalIncome'));
+            if (oldIncome && incomeSources.length === 0) {
+                incomeSources = [{ id: Date.now(), name: 'الدخل الرئيسي', amount: oldIncome }];
+                localStorage.setItem('incomeSources', JSON.stringify(incomeSources));
+                localStorage.removeItem('totalIncome');
+            }
+        }
+
+        // ===== Theme =====
+        function applyTheme(theme) {
+            document.documentElement.setAttribute('data-theme', theme);
+            appSettings.theme = theme;
+            localStorage.setItem('appSettings', JSON.stringify(appSettings));
+            const btn = document.getElementById('themeToggleBtn');
+            if (btn) btn.textContent = theme === 'light' ? '🌙' : '☀️';
+            // Re-render charts with correct colors if open
+            const chartsContainer = document.getElementById('chartsContainer');
+            if (chartsContainer && chartsContainer.style.display !== 'none') {
+                renderCharts();
+            }
+        }
+
+        function toggleTheme() {
+            applyTheme(appSettings.theme === 'light' ? 'dark' : 'light');
+        }
+
+        // ===== Settings Panel =====
+        function toggleSettings() {
+            const panel = document.getElementById('settingsPanel');
+            panel.classList.toggle('show');
+        }
+
+        // ===== PIN Lock =====
+        let pinEnteredDigits = [];
+
+        function initPinLock() {
+            const toggle = document.getElementById('pinEnabledToggle');
+            toggle.checked = appSettings.pinEnabled;
+            document.getElementById('changePinBtn').style.display = appSettings.pinEnabled ? 'inline-block' : 'none';
+
+            if (appSettings.pinEnabled && appSettings.pin) {
+                document.getElementById('pinOverlay').classList.add('show');
+                document.getElementById('mainApp').style.display = 'none';
+            }
+        }
+
+        function pinInput(val) {
+            if (val === 'clear') { pinEnteredDigits = []; }
+            else if (val === 'back') { pinEnteredDigits.pop(); }
+            else if (pinEnteredDigits.length < 4) { pinEnteredDigits.push(val); }
+
+            for (let i = 0; i < 4; i++) {
+                document.getElementById('dot' + i).classList.toggle('filled', i < pinEnteredDigits.length);
+            }
+            document.getElementById('pinError').textContent = '';
+
+            if (pinEnteredDigits.length === 4) {
+                const entered = pinEnteredDigits.join('');
+                if (entered === appSettings.pin) {
+                    document.getElementById('pinOverlay').classList.remove('show');
+                    document.getElementById('mainApp').style.display = 'block';
+                    pinEnteredDigits = [];
+                } else {
+                    document.getElementById('pinError').textContent = '❌ رمز PIN غير صحيح';
+                    const dotsEl = document.querySelector('#pinOverlay .pin-dots');
+                    dotsEl.style.animation = 'shake 0.4s ease';
+                    setTimeout(() => {
+                        pinEnteredDigits = [];
+                        for (let i = 0; i < 4; i++) document.getElementById('dot' + i).classList.remove('filled');
+                        dotsEl.style.animation = '';
+                    }, 500);
+                }
+            }
+        }
+
+        function togglePinLock(enabled) {
+            if (enabled) {
+                if (!appSettings.pin) {
+                    openSetPinModal();
+                    // Revert checkbox until PIN is actually set
+                    document.getElementById('pinEnabledToggle').checked = false;
+                    return;
+                }
+                appSettings.pinEnabled = true;
+                document.getElementById('changePinBtn').style.display = 'inline-block';
+            } else {
+                appSettings.pinEnabled = false;
+                document.getElementById('changePinBtn').style.display = 'none';
+            }
+            localStorage.setItem('appSettings', JSON.stringify(appSettings));
+            showToast(enabled ? '🔒 تم تفعيل القفل' : '🔓 تم إلغاء القفل');
+        }
+
+        let setPinStep    = 1;
+        let setPinFirst   = '';
+        let setPinDigits  = [];
+
+        function openSetPinModal() {
+            setPinStep   = 1;
+            setPinFirst  = '';
+            setPinDigits = [];
+            for (let i = 0; i < 4; i++) document.getElementById('sdot' + i).classList.remove('filled');
+            document.getElementById('setPinStep').textContent = 'الخطوة 1: أدخل PIN الجديد (4 أرقام)';
+            document.getElementById('setPinModal').classList.add('active');
+        }
+
+        function closeSetPinModal() {
+            document.getElementById('setPinModal').classList.remove('active');
+            setPinDigits = [];
+        }
+
+        function setPinInput(val) {
+            if (val === 'clear') { setPinDigits = []; }
+            else if (val === 'back') { setPinDigits.pop(); }
+            else if (setPinDigits.length < 4) { setPinDigits.push(val); }
+
+            for (let i = 0; i < 4; i++) {
+                document.getElementById('sdot' + i).classList.toggle('filled', i < setPinDigits.length);
+            }
+
+            if (setPinDigits.length === 4) {
+                if (setPinStep === 1) {
+                    setPinFirst  = setPinDigits.join('');
+                    setPinDigits = [];
+                    setPinStep   = 2;
+                    for (let i = 0; i < 4; i++) document.getElementById('sdot' + i).classList.remove('filled');
+                    document.getElementById('setPinStep').textContent = 'الخطوة 2: أعد إدخال PIN للتأكيد';
+                } else {
+                    const confirmed = setPinDigits.join('');
+                    if (confirmed === setPinFirst) {
+                        appSettings.pin        = confirmed;
+                        appSettings.pinEnabled = true;
+                        localStorage.setItem('appSettings', JSON.stringify(appSettings));
+                        document.getElementById('pinEnabledToggle').checked = true;
+                        document.getElementById('changePinBtn').style.display = 'inline-block';
+                        closeSetPinModal();
+                        showToast('✅ تم تعيين PIN');
+                    } else {
+                        showToast('❌ لا يتطابق PIN - حاول مرة أخرى');
+                        setPinStep   = 1;
+                        setPinFirst  = '';
+                        setPinDigits = [];
+                        for (let i = 0; i < 4; i++) document.getElementById('sdot' + i).classList.remove('filled');
+                        document.getElementById('setPinStep').textContent = 'الخطوة 1: أدخل PIN الجديد (4 أرقام)';
+                    }
+                }
+            }
+        }
+
+        // ===== Recurring Expenses =====
+        function checkAndAddRecurring() {
+            const now       = new Date();
+            const thisMonth = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+            const today     = now.getDate();
+            let added       = false;
+
+            recurringExpenses.forEach(template => {
+                if (template.lastAdded === thisMonth) return;
+                if (today < template.dayOfMonth)      return;
+
+                const newExpense = {
+                    id:          Date.now() + Math.round(Math.random() * 1000),
+                    date:        thisMonth + '-' + String(template.dayOfMonth).padStart(2, '0'),
+                    description: template.description,
+                    category:    template.category,
+                    amount:      template.amount,
+                    image:       null,
+                    recurring:   true,
+                    recurringId: template.id
+                };
+                expenses.unshift(newExpense);
+                template.lastAdded = thisMonth;
+                added = true;
+            });
+
+            if (added) {
+                saveExpenses();
+                localStorage.setItem('recurringExpenses', JSON.stringify(recurringExpenses));
+                showToast('🔄 تمت إضافة المصروفات المتكررة');
+                sendRecurringNotification();
+            }
+        }
+
+        function requestNotificationPermission() {
+            if ('Notification' in window && Notification.permission === 'default') {
+                Notification.requestPermission();
+            }
+        }
+
+        function sendRecurringNotification() {
+            if ('Notification' in window && Notification.permission === 'granted') {
+                new Notification('تذكير مصروف متكرر', {
+                    body: 'تمت إضافة المصروفات الشهرية المتكررة تلقائياً',
+                    icon: './icon-192.png'
+                });
+            }
+        }
+
+        function toggleRecurringDay() {
+            const checked = document.getElementById('expenseRecurring').checked;
+            document.getElementById('recurringDayGroup').style.display = checked ? 'block' : 'none';
+            if (checked) requestNotificationPermission();
+        }
+
+        // ===== Income Sources =====
+        function renderIncomeSources() {
+            const list = document.getElementById('incomeSourcesList');
+            if (incomeSources.length === 0) {
+                list.innerHTML = '<p class="income-empty">لا توجد مصادر دخل - اضغط "+ مصدر"</p>';
+            } else {
+                list.innerHTML = incomeSources.map(s => `
+                    <div class="income-source-item">
+                        <span class="income-source-name">${s.name}</span>
+                        <span class="income-source-amount">${s.amount.toFixed(3)} د.ك</span>
+                        <button class="income-source-edit" onclick="editIncomeSource(${s.id})">✏️</button>
+                        <button class="income-source-delete" onclick="deleteIncomeSource(${s.id})">×</button>
+                    </div>
+                `).join('');
+            }
+            document.getElementById('incomeTotal').textContent = getTotalIncome().toFixed(3) + ' د.ك';
+        }
+
+        function openAddIncomeModal() {
+            document.getElementById('incomeModalTitle').textContent = 'إضافة مصدر دخل';
+            document.getElementById('incomeSourceName').value   = '';
+            document.getElementById('incomeSourceAmount').value = '';
+            document.getElementById('incomeSourceId').value     = '';
+            document.getElementById('incomeModal').classList.add('active');
+        }
+
+        function editIncomeSource(id) {
+            const s = incomeSources.find(x => x.id === id);
+            if (!s) return;
+            document.getElementById('incomeModalTitle').textContent   = 'تعديل مصدر الدخل';
+            document.getElementById('incomeSourceName').value         = s.name;
+            document.getElementById('incomeSourceAmount').value       = s.amount;
+            document.getElementById('incomeSourceId').value           = id;
+            document.getElementById('incomeModal').classList.add('active');
+        }
+
+        function closeIncomeModal() {
+            document.getElementById('incomeModal').classList.remove('active');
+        }
+
+        function saveIncomeSource() {
+            const name   = document.getElementById('incomeSourceName').value.trim();
+            const amount = parseFloat(document.getElementById('incomeSourceAmount').value) || 0;
+            const idVal  = document.getElementById('incomeSourceId').value;
+
+            if (!name) { showToast('⚠️ أدخل اسم المصدر'); return; }
+
+            if (idVal) {
+                const idx = incomeSources.findIndex(s => s.id === parseInt(idVal));
+                if (idx !== -1) incomeSources[idx] = { ...incomeSources[idx], name, amount };
+            } else {
+                incomeSources.push({ id: Date.now(), name, amount });
+            }
+
+            localStorage.setItem('incomeSources', JSON.stringify(incomeSources));
+            closeIncomeModal();
+            renderIncomeSources();
+            updateSummary();
+            showToast('✅ تم حفظ مصدر الدخل');
+        }
+
+        function deleteIncomeSource(id) {
+            if (!confirm('هل تريد حذف هذا المصدر؟')) return;
+            incomeSources = incomeSources.filter(s => s.id !== id);
+            localStorage.setItem('incomeSources', JSON.stringify(incomeSources));
+            renderIncomeSources();
+            updateSummary();
+        }
+
+        // ===== Toast =====
+        function showToast(message) {
+            const toast = document.createElement('div');
+            toast.style.cssText = `
+                position:fixed;bottom:100px;left:50%;transform:translateX(-50%);
+                background:rgba(0,0,0,0.85);color:#fff;padding:11px 22px;
+                border-radius:22px;z-index:3000;font-size:0.9rem;
+                animation:fadeInOut 2.2s ease forwards;white-space:nowrap;
+            `;
+            toast.textContent = message;
+            document.body.appendChild(toast);
+            setTimeout(() => toast.remove(), 2200);
+        }
+
+        let deletedExpenseBuffer = null;
+
+        function showUndoToast(message) {
+            const existing = document.getElementById('undoToast');
+            if (existing) existing.remove();
+
+            const toast = document.createElement('div');
+            toast.id = 'undoToast';
+            toast.style.cssText = `
+                position:fixed;bottom:100px;left:50%;transform:translateX(-50%);
+                background:rgba(20,20,50,0.95);color:#fff;padding:12px 18px;
+                border-radius:22px;z-index:3001;display:flex;align-items:center;
+                gap:12px;box-shadow:0 4px 15px rgba(0,0,0,0.5);font-size:0.9rem;
+            `;
+            toast.innerHTML = `<span>${message}</span><button onclick="undoDelete()" style="background:#6c5ce7;color:#fff;border:none;border-radius:14px;padding:5px 14px;cursor:pointer;font-size:0.85rem">تراجع</button>`;
+            document.body.appendChild(toast);
+            setTimeout(() => {
+                if (toast.parentNode) toast.remove();
+                deletedExpenseBuffer = null;
+            }, 4500);
+        }
+
+        function undoDelete() {
+            if (!deletedExpenseBuffer) return;
+            expenses.splice(deletedExpenseBuffer.index, 0, deletedExpenseBuffer.expense);
+            deletedExpenseBuffer = null;
+            saveExpenses();
+            renderExpenses();
+            updateSummary();
+            const t = document.getElementById('undoToast');
+            if (t) t.remove();
+            showToast('↩️ تم الاسترجاع');
+        }
+
+        // ===== Expense Modal =====
+        function openModal(expenseId = null) {
+            editingExpenseId = expenseId;
+            currentImageData = null;
+            document.getElementById('previewContainer').classList.remove('show');
+            document.getElementById('expenseRecurring').checked = false;
+            document.getElementById('recurringDayGroup').style.display = 'none';
+            document.getElementById('addModal').classList.add('active');
+
+            if (expenseId !== null) {
+                const exp = expenses.find(e => e.id === expenseId);
+                if (!exp) return;
+                document.getElementById('modalTitle').textContent       = 'تعديل المصروف';
+                document.getElementById('submitBtn').textContent         = '✅ حفظ التعديلات';
+                document.getElementById('expenseDate').value             = exp.date;
+                document.getElementById('expenseDesc').value             = exp.description;
+                document.getElementById('expenseCategory').value         = exp.category;
+                document.getElementById('expenseAmount').value           = exp.amount;
+                if (exp.image) {
+                    currentImageData = exp.image;
+                    document.getElementById('imagePreview').src = exp.image;
+                    document.getElementById('previewContainer').classList.add('show');
+                }
+            } else {
+                document.getElementById('modalTitle').textContent = 'إضافة مصروف جديد';
+                document.getElementById('submitBtn').textContent   = '✅ إضافة المصروف';
+                document.getElementById('expenseDate').valueAsDate = new Date();
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('addModal').classList.remove('active');
+            document.getElementById('expenseForm').reset();
+            document.getElementById('expenseDate').valueAsDate = new Date();
+            document.getElementById('recurringDayGroup').style.display = 'none';
+            currentImageData    = null;
+            editingExpenseId    = null;
+            document.getElementById('previewContainer').classList.remove('show');
+        }
+
+        function previewImage(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas  = document.createElement('canvas');
+                    const maxSize = 800;
+                    let w = img.width, h = img.height;
+                    if (w > h && w > maxSize) { h *= maxSize / w; w = maxSize; }
+                    else if (h > maxSize) { w *= maxSize / h; h = maxSize; }
+                    canvas.width = w; canvas.height = h;
+                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    currentImageData = canvas.toDataURL('image/jpeg', 0.7);
+                    document.getElementById('imagePreview').src = currentImageData;
+                    document.getElementById('previewContainer').classList.add('show');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function removePreview() {
+            currentImageData = null;
+            document.getElementById('previewContainer').classList.remove('show');
+            document.getElementById('cameraInput').value  = '';
+            document.getElementById('galleryInput').value = '';
+        }
+
+        // ===== Save Expense (Add + Edit) =====
+        function saveExpenseForm(event) {
+            event.preventDefault();
+            const formData = {
+                date:        document.getElementById('expenseDate').value,
+                description: document.getElementById('expenseDesc').value,
+                category:    document.getElementById('expenseCategory').value,
+                amount:      parseFloat(document.getElementById('expenseAmount').value),
+                image:       currentImageData
+            };
+
+            if (editingExpenseId !== null) {
+                const idx = expenses.findIndex(e => e.id === editingExpenseId);
+                if (idx !== -1) expenses[idx] = { ...expenses[idx], ...formData };
+                showToast('✅ تم تعديل المصروف');
+            } else {
+                const isRecurring = document.getElementById('expenseRecurring').checked;
+                const newExpense  = { id: Date.now(), ...formData, recurring: isRecurring ? true : undefined };
+                expenses.unshift(newExpense);
+
+                if (isRecurring) {
+                    const day = parseInt(document.getElementById('recurringDay').value) || 1;
+                    recurringExpenses.push({
+                        id:          Date.now() + 1,
+                        description: formData.description,
+                        category:    formData.category,
+                        amount:      formData.amount,
+                        dayOfMonth:  Math.min(Math.max(day, 1), 28),
+                        lastAdded:   new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0')
+                    });
+                    localStorage.setItem('recurringExpenses', JSON.stringify(recurringExpenses));
+                }
+                showToast('✅ تم إضافة المصروف');
+            }
+
+            saveExpenses();
+            closeModal();
+            renderExpenses();
+            updateSummary();
+            checkBudgetAlerts();
+        }
+
+        function saveExpenses() {
+            try {
+                localStorage.setItem('expenses', JSON.stringify(expenses));
+            } catch (e) {
+                expenses = expenses.map((exp, i) => { if (i > 10) exp.image = null; return exp; });
+                localStorage.setItem('expenses', JSON.stringify(expenses));
+                showToast('⚠️ تم حذف بعض الصور القديمة لتوفير المساحة');
+            }
+        }
+
+        function deleteExpenseById(id) {
+            const idx = expenses.findIndex(e => e.id === id);
+            if (idx === -1) return;
+            deletedExpenseBuffer = { expense: expenses[idx], index: idx };
+            expenses.splice(idx, 1);
+            saveExpenses();
+            renderExpenses();
+            updateSummary();
+            showUndoToast(`تم حذف "${deletedExpenseBuffer.expense.description}"`);
+        }
+
+        // ===== Render Expenses =====
+        function renderExpenses(list) {
+            if (list === undefined) list = expenses;
+            const container = document.getElementById('expenseList');
+
+            if (list.length === 0) {
+                const isFiltered = expenses.length > 0;
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="icon">${isFiltered ? '🔍' : '📋'}</div>
+                        <p>${isFiltered ? 'لا توجد نتائج للبحث الحالي' : 'لا توجد مصروفات بعد<br>اضغط "+ إضافة" لإضافة مصروف'}</p>
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(expense => `
+                <div class="swipe-wrapper" data-id="${expense.id}">
+                    <div class="swipe-delete-bg">🗑️</div>
+                    <div class="expense-item">
+                        ${expense.image
+                            ? `<img src="${expense.image}" onclick="viewImage(${expense.id})" loading="lazy">`
+                            : `<div class="no-image">${CAT_EMOJI[expense.category] || '📄'}</div>`
+                        }
+                        <div class="expense-details">
+                            <h4 style="text-align:right">${expense.description}</h4>
+                            <p style="text-align:right;direction:rtl">
+                                ${expense.category} • ${formatDate(expense.date)}
+                                ${expense.recurring ? '<span class="recurring-badge">🔄 متكرر</span>' : ''}
+                            </p>
+                        </div>
+                        <div class="expense-amount">${expense.amount.toFixed(3)}</div>
+                        <div class="expense-actions">
+                            <button class="edit-btn" onclick="openModal(${expense.id})">✏️</button>
+                            <button class="delete-btn" onclick="deleteExpenseById(${expense.id})">×</button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+            attachSwipeHandlers();
+        }
+
+        // ===== Swipe to Delete =====
+        function attachSwipeHandlers() {
+            document.querySelectorAll('.swipe-wrapper').forEach(wrapper => {
+                const item      = wrapper.querySelector('.expense-item');
+                const expId     = parseInt(wrapper.dataset.id);
+                const THRESHOLD = 75;
+                let startX = 0, currentX = 0, isDragging = false;
+
+                item.addEventListener('touchstart', e => {
+                    startX      = e.touches[0].clientX;
+                    isDragging  = true;
+                    item.style.transition = 'none';
+                }, { passive: true });
+
+                item.addEventListener('touchmove', e => {
+                    if (!isDragging) return;
+                    currentX = e.touches[0].clientX - startX;
+                    // RTL: swipe right (positive X) reveals delete button on the right
+                    if (currentX > 0) {
+                        const clamped = Math.min(currentX, THRESHOLD);
+                        item.style.transform = `translateX(${clamped}px)`;
+                        if (clamped > 20) wrapper.classList.add('revealing');
+                        else wrapper.classList.remove('revealing');
+                    }
+                }, { passive: true });
+
+                item.addEventListener('touchend', () => {
+                    isDragging = false;
+                    item.style.transition = 'transform 0.2s ease';
+                    if (currentX > (THRESHOLD * 0.55)) {
+                        item.style.transform = `translateX(${THRESHOLD}px)`;
+                        setTimeout(() => swipeDelete(expId, wrapper), 150);
+                    } else {
+                        item.style.transform = '';
+                        wrapper.classList.remove('revealing');
+                    }
+                    currentX = 0;
+                });
+            });
+        }
+
+        function swipeDelete(id, wrapper) {
+            const idx = expenses.findIndex(e => e.id === id);
+            if (idx === -1) return;
+
+            deletedExpenseBuffer = { expense: expenses[idx], index: idx };
+            expenses.splice(idx, 1);
+            saveExpenses();
+            updateSummary();
+
+            wrapper.style.transition = 'max-height 0.3s ease, opacity 0.3s ease, margin 0.3s ease';
+            wrapper.style.maxHeight  = wrapper.offsetHeight + 'px';
+            wrapper.style.overflow   = 'hidden';
+            requestAnimationFrame(() => {
+                wrapper.style.maxHeight  = '0';
+                wrapper.style.opacity    = '0';
+                wrapper.style.marginBottom = '0';
+            });
+            setTimeout(() => {
+                wrapper.remove();
+                // If list is now empty, re-render to show empty state
+                if (expenses.length === 0) renderExpenses();
+            }, 300);
+
+            showUndoToast(`تم حذف "${deletedExpenseBuffer.expense.description}"`);
+        }
+
+        // ===== Update Summary =====
+        function updateSummary() {
+            const totalExp  = expenses.reduce((sum, e) => sum + e.amount, 0);
+            const income    = getTotalIncome();
+            const remaining = income - totalExp;
+
+            document.getElementById('displayIncome').textContent   = income.toFixed(3);
+            document.getElementById('totalExpenses').textContent   = totalExp.toFixed(3);
+            document.getElementById('remainingAmount').textContent = remaining.toFixed(3);
+
+            const remainingCard = document.querySelector('.summary-card.remaining');
+            remainingCard.style.background = remaining < 0
+                ? 'linear-gradient(135deg, #d63031 0%, #e17055 100%)'
+                : 'linear-gradient(135deg, #0984e3 0%, #6c5ce7 100%)';
+
+            // Re-render charts if open
+            const chartsContainer = document.getElementById('chartsContainer');
+            if (chartsContainer && chartsContainer.style.display !== 'none') {
+                renderCharts();
+            }
+            // Re-render budgets if open
+            const budgetsContainer = document.getElementById('budgetsContainer');
+            if (budgetsContainer && budgetsContainer.style.display !== 'none') {
+                renderBudgets();
+            }
+        }
+
+        // ===== Format Date =====
+        function formatDate(dateStr) {
+            const date = new Date(dateStr + 'T00:00:00');
+            return date.toLocaleDateString('ar', { year: 'numeric', month: 'short', day: 'numeric' });
+        }
+
+        // ===== Image Viewer =====
+        function viewImage(id) {
+            const expense = expenses.find(e => e.id === id);
+            if (expense && expense.image) {
+                document.getElementById('viewerImage').src = expense.image;
+                document.getElementById('imageViewer').classList.add('active');
+            }
+        }
+
+        function closeImageViewer() {
+            document.getElementById('imageViewer').classList.remove('active');
+        }
+
+        // ===== Search & Filter =====
+        function applyFilters() {
+            const query    = document.getElementById('searchInput').value.trim().toLowerCase();
+            const category = document.getElementById('filterCategory').value;
+            const sort     = document.getElementById('sortOrder').value;
+            const dateFrom = document.getElementById('filterDateFrom').value;
+            const dateTo   = document.getElementById('filterDateTo').value;
+
+            let filtered = [...expenses];
+
+            if (query) {
+                filtered = filtered.filter(e =>
+                    e.description.toLowerCase().includes(query) ||
+                    e.amount.toFixed(3).includes(query)
+                );
+            }
+            if (category) filtered = filtered.filter(e => e.category === category);
+            if (dateFrom)  filtered = filtered.filter(e => e.date >= dateFrom);
+            if (dateTo)    filtered = filtered.filter(e => e.date <= dateTo);
+
+            filtered.sort((a, b) => {
+                if (sort === 'newest')  return b.date.localeCompare(a.date) || b.id - a.id;
+                if (sort === 'oldest')  return a.date.localeCompare(b.date) || a.id - b.id;
+                if (sort === 'highest') return b.amount - a.amount;
+                if (sort === 'lowest')  return a.amount - b.amount;
+                return 0;
+            });
+
+            renderExpenses(filtered);
+        }
+
+        // ===== Category Budgets =====
+        function toggleBudgets() {
+            const c    = document.getElementById('budgetsContainer');
+            const icon = document.getElementById('budgetsToggleIcon');
+            if (c.style.display === 'none') {
+                c.style.display = 'flex';
+                icon.textContent = '▲';
+                renderBudgets();
+            } else {
+                c.style.display = 'none';
+                icon.textContent = '▼';
+            }
+        }
+
+        function renderBudgets() {
+            const spendByCategory = {};
+            expenses.forEach(e => {
+                spendByCategory[e.category] = (spendByCategory[e.category] || 0) + e.amount;
+            });
+
+            const html = CATEGORIES.map(cat => {
+                const budget = categoryBudgets[cat] || 0;
+                const spent  = spendByCategory[cat]  || 0;
+                const pct    = budget > 0 ? Math.min((spent / budget) * 100, 100) : 0;
+                const color  = pct >= 100 ? '#d63031' : pct >= 80 ? '#e17055' : '#00b894';
+                return `
+                    <div class="budget-item">
+                        <div class="budget-label">
+                            <span>${CAT_EMOJI[cat] || ''} ${cat}</span>
+                            <span>${spent.toFixed(3)} / ${budget > 0 ? budget.toFixed(3) : '—'} د.ك ${budget > 0 ? '(' + pct.toFixed(0) + '%)' : ''}</span>
+                        </div>
+                        <div class="budget-bar-bg">
+                            <div class="budget-bar-fill" style="width:${pct}%;background:${color}"></div>
+                        </div>
+                        <input type="number" class="budget-input" placeholder="حدد الميزانية بالدينار"
+                               value="${budget || ''}" step="0.001" inputmode="decimal"
+                               onchange="saveBudget('${cat}', this.value)">
+                    </div>`;
+            }).join('');
+
+            document.getElementById('budgetsContainer').innerHTML = html;
+        }
+
+        function saveBudget(category, value) {
+            categoryBudgets[category] = parseFloat(value) || 0;
+            localStorage.setItem('categoryBudgets', JSON.stringify(categoryBudgets));
+            // Re-render is triggered by onchange, which re-reads from the rendered DOM
+            // We just update data and let the UI stay (user is typing)
+        }
+
+        function checkBudgetAlerts() {
+            const spendByCategory = {};
+            expenses.forEach(e => {
+                spendByCategory[e.category] = (spendByCategory[e.category] || 0) + e.amount;
+            });
+            CATEGORIES.forEach(cat => {
+                const budget = categoryBudgets[cat];
+                if (!budget) return;
+                const spent = spendByCategory[cat] || 0;
+                const pct   = (spent / budget) * 100;
+                if (pct >= 100) {
+                    setTimeout(() => showToast(`🚨 تجاوزت ميزانية ${cat}!`), 300);
+                } else if (pct >= 80) {
+                    setTimeout(() => showToast(`⚡ اقتربت من ميزانية ${cat} (${pct.toFixed(0)}%)`), 300);
+                }
+            });
+        }
+
+        // ===== Charts =====
+        let pieChartInstance = null;
+        let barChartInstance = null;
+
+        function toggleCharts() {
+            const c    = document.getElementById('chartsContainer');
+            const icon = document.getElementById('chartsToggleIcon');
+            if (c.style.display === 'none') {
+                c.style.display = 'flex';
+                icon.textContent = '▲';
+                renderCharts();
+            } else {
+                c.style.display = 'none';
+                icon.textContent = '▼';
+            }
+        }
+
+        function renderCharts() {
+            if (typeof Chart === 'undefined') return;
+            renderPieChart();
+            renderBarChart();
+        }
+
+        function getChartColors() {
+            const isLight = appSettings.theme === 'light';
+            return {
+                text:  isLight ? '#1a1a2e' : '#ffffff',
+                grid:  isLight ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)'
+            };
+        }
+
+        function renderPieChart() {
+            const catMap = {};
+            expenses.forEach(e => { catMap[e.category] = (catMap[e.category] || 0) + e.amount; });
+
+            const labels = Object.keys(catMap);
+            const data   = Object.values(catMap);
+            const colors = ['#e17055','#00b894','#0984e3','#fdcb6e','#6c5ce7','#fd79a8','#00cec9','#a29bfe'];
+            const cc     = getChartColors();
+
+            if (pieChartInstance) pieChartInstance.destroy();
+            const ctx = document.getElementById('pieChart').getContext('2d');
+
+            if (data.length === 0) {
+                ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+                return;
+            }
+
+            pieChartInstance = new Chart(ctx, {
+                type: 'pie',
+                data: { labels, datasets: [{ data, backgroundColor: colors, borderWidth: 2, borderColor: 'transparent' }] },
+                options: {
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: cc.text, font: { family: 'Tahoma', size: 12 }, padding: 12 }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => ` ${ctx.label}: ${ctx.raw.toFixed(3)} د.ك`
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderBarChart() {
+            const monthMap = {};
+            expenses.forEach(e => {
+                const month = e.date.substring(0, 7);
+                monthMap[month] = (monthMap[month] || 0) + e.amount;
+            });
+
+            const sortedMonths = Object.keys(monthMap).sort();
+            const labels = sortedMonths.map(m => {
+                const [y, mo] = m.split('-');
+                return new Date(parseInt(y), parseInt(mo) - 1).toLocaleDateString('ar', { month: 'short', year: '2-digit' });
+            });
+            const cc = getChartColors();
+
+            if (barChartInstance) barChartInstance.destroy();
+            const ctx = document.getElementById('barChart').getContext('2d');
+
+            if (sortedMonths.length === 0) {
+                ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+                return;
+            }
+
+            barChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: [{
+                        label: 'المصروفات (د.ك)',
+                        data:  sortedMonths.map(m => monthMap[m]),
+                        backgroundColor: 'rgba(108,92,231,0.7)',
+                        borderColor: '#6c5ce7',
+                        borderWidth: 2,
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    plugins: { legend: { labels: { color: cc.text } } },
+                    scales: {
+                        x: { ticks: { color: cc.text }, grid: { color: cc.grid } },
+                        y: {
+                            ticks: {
+                                color: cc.text,
+                                callback: v => v.toFixed(3)
+                            },
+                            grid: { color: cc.grid }
+                        }
+                    }
+                }
+            });
+        }
+
+        // ===== Export =====
+        function exportTxt() {
+            const totalExp  = expenses.reduce((s, e) => s + e.amount, 0);
+            const remaining = getTotalIncome() - totalExp;
+            const text = `تقرير المصروفات
+=================
+الدخل: ${getTotalIncome().toFixed(3)} د.ك
+إجمالي المصروفات: ${totalExp.toFixed(3)} د.ك
+المتبقي: ${remaining.toFixed(3)} د.ك
+
+المصروفات:
+${expenses.map(e => `- ${e.date}: ${e.description} (${e.category}) - ${e.amount.toFixed(3)} د.ك`).join('\n')}`;
+
+            if (navigator.share) {
+                navigator.share({ title: 'تقرير المصروفات', text });
+            } else {
+                const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+                downloadBlob(blob, 'expenses-report.txt');
+            }
+        }
+
+        function exportCSV() {
+            const BOM     = '\uFEFF';
+            const headers = ['التاريخ', 'الوصف', 'الفئة', 'المبلغ (د.ك)'];
+            const rows    = expenses.map(e =>
+                [e.date, '"' + e.description.replace(/"/g, '""') + '"', e.category, e.amount.toFixed(3)].join(',')
+            );
+            const csv  = BOM + [headers.join(','), ...rows].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+            downloadBlob(blob, 'expenses-' + new Date().toISOString().substring(0, 10) + '.csv');
+            showToast('✅ تم تصدير CSV');
+        }
+
+        function exportBackup() {
+            const backup = {
+                version:          2,
+                exportDate:       new Date().toISOString(),
+                expenses,
+                incomeSources,
+                categoryBudgets,
+                recurringExpenses,
+                appSettings:      { ...appSettings, pin: null }
+            };
+            const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+            downloadBlob(blob, 'expenses-backup-' + new Date().toISOString().substring(0, 10) + '.json');
+            showToast('✅ تم تصدير النسخة الاحتياطية');
+        }
+
+        function importBackup(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const backup = JSON.parse(e.target.result);
+                    if (!backup.expenses) throw new Error('Invalid');
+
+                    if (!confirm('استعادة البيانات ستستبدل جميع البيانات الحالية. هل تريد المتابعة؟')) return;
+
+                    expenses           = backup.expenses           || [];
+                    incomeSources      = backup.incomeSources      || [];
+                    categoryBudgets    = backup.categoryBudgets    || {};
+                    recurringExpenses  = backup.recurringExpenses  || [];
+
+                    localStorage.setItem('expenses',          JSON.stringify(expenses));
+                    localStorage.setItem('incomeSources',     JSON.stringify(incomeSources));
+                    localStorage.setItem('categoryBudgets',   JSON.stringify(categoryBudgets));
+                    localStorage.setItem('recurringExpenses', JSON.stringify(recurringExpenses));
+
+                    renderIncomeSources();
+                    renderExpenses();
+                    updateSummary();
+                    showToast('✅ تم استعادة البيانات');
+                } catch {
+                    showToast('❌ ملف غير صالح');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function downloadBlob(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a   = document.createElement('a');
+            a.href     = url;
+            a.download = filename;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        // ===== Online/Offline =====
+        function updateOnlineStatus() {
+            const badge = document.getElementById('offlineBadge');
+            badge.classList.toggle('show', !navigator.onLine);
+        }
+
+        // ===== Install Prompt =====
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            document.getElementById('installPrompt').classList.add('show');
+        });
+
+        document.getElementById('installBtn').addEventListener('click', async () => {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                await deferredPrompt.userChoice;
+                deferredPrompt = null;
+                document.getElementById('installPrompt').classList.remove('show');
+            }
+        });
+
+        function closeInstallPrompt() {
+            document.getElementById('installPrompt').classList.remove('show');
+        }
+
+        // ===== Service Worker =====
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('./sw.js')
+                .catch(err => console.log('SW error:', err));
+        }
+
+        // ===== Toast CSS Animation =====
+        const styleEl = document.createElement('style');
+        styleEl.textContent = `
+            @keyframes fadeInOut {
+                0%   { opacity: 0; transform: translateX(-50%) translateY(20px); }
+                15%  { opacity: 1; transform: translateX(-50%) translateY(0); }
+                80%  { opacity: 1; transform: translateX(-50%) translateY(0); }
+                100% { opacity: 0; transform: translateX(-50%) translateY(-10px); }
+            }
+        `;
+        document.head.appendChild(styleEl);
+
+        // ===== Initialization =====
+        migrateOldData();
+        applyTheme(appSettings.theme || 'dark');
+        initPinLock();
+        checkAndAddRecurring();
+        renderIncomeSources();
+        renderExpenses();
+        updateSummary();
+        document.getElementById('expenseDate').valueAsDate = new Date();
+        window.addEventListener('online',  updateOnlineStatus);
+        window.addEventListener('offline', updateOnlineStatus);
+        updateOnlineStatus();
+    </script>
+</body>
+</html>
