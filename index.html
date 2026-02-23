@@ -1062,6 +1062,17 @@
                     </label>
                 </div>
             </div>
+            <div class="settings-item" style="flex-direction:column;align-items:flex-start;gap:8px">
+                <span>☁️ مزامنة GitHub Gist</span>
+                <input type="password" id="gistTokenInput" placeholder="أدخل GitHub Token هنا"
+                    style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card-bg);color:var(--text);font-size:0.85rem;box-sizing:border-box"
+                    oninput="saveGistToken(this.value)">
+                <div style="display:flex;gap:8px;width:100%">
+                    <button onclick="gistUpload()" style="flex:1;padding:8px;border-radius:8px;background:var(--primary);color:#fff;border:none;cursor:pointer;font-size:0.85rem">☁️ رفع</button>
+                    <button onclick="gistDownload()" style="flex:1;padding:8px;border-radius:8px;background:var(--secondary);color:#fff;border:none;cursor:pointer;font-size:0.85rem">📥 تنزيل</button>
+                </div>
+                <p id="gistStatus" style="font-size:0.75rem;opacity:0.7;margin:0;text-align:center;width:100%"></p>
+            </div>
         </div>
 
         <!-- Income Section -->
@@ -2241,6 +2252,131 @@ ${expenses.map(e => `- ${e.date}: ${e.description} (${e.category}) - ${e.amount.
             setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
 
+        // ===== GitHub Gist Sync =====
+        function saveGistToken(token) {
+            appSettings.gistToken = token.trim();
+            localStorage.setItem('appSettings', JSON.stringify(appSettings));
+        }
+
+        function getGistToken() {
+            return (appSettings.gistToken || '').trim();
+        }
+
+        function setGistStatus(msg) {
+            const el = document.getElementById('gistStatus');
+            if (el) el.textContent = msg;
+        }
+
+        function getBackupData() {
+            return {
+                expenses,
+                incomeSources,
+                categoryBudgets,
+                recurringExpenses,
+                exportedAt: new Date().toISOString()
+            };
+        }
+
+        async function gistUpload() {
+            const token = getGistToken();
+            if (!token) { showToast('❌ أدخل GitHub Token أولاً'); return; }
+
+            setGistStatus('⏳ جاري الرفع...');
+            const content = JSON.stringify(getBackupData(), null, 2);
+            const gistId  = appSettings.gistId || null;
+
+            try {
+                let res, data;
+                const body = {
+                    description: 'Expense Tracker Backup',
+                    public: false,
+                    files: { 'expense-tracker-backup.json': { content } }
+                };
+
+                if (gistId) {
+                    res  = await fetch(`https://api.github.com/gists/${gistId}`, {
+                        method: 'PATCH',
+                        headers: { Authorization: `token ${token}`, 'Content-Type': 'application/json' },
+                        body: JSON.stringify(body)
+                    });
+                } else {
+                    res  = await fetch('https://api.github.com/gists', {
+                        method: 'POST',
+                        headers: { Authorization: `token ${token}`, 'Content-Type': 'application/json' },
+                        body: JSON.stringify(body)
+                    });
+                }
+
+                data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'فشل الرفع');
+
+                appSettings.gistId = data.id;
+                localStorage.setItem('appSettings', JSON.stringify(appSettings));
+                setGistStatus('✅ تم الرفع: ' + new Date().toLocaleTimeString('ar'));
+                showToast('✅ تم رفع البيانات على GitHub');
+            } catch (err) {
+                setGistStatus('❌ ' + err.message);
+                showToast('❌ فشل الرفع: ' + err.message);
+            }
+        }
+
+        async function gistDownload() {
+            const token  = getGistToken();
+            const gistId = appSettings.gistId;
+            if (!token)  { showToast('❌ أدخل GitHub Token أولاً'); return; }
+            if (!gistId) { showToast('❌ لا يوجد Gist محفوظ - ارفع أولاً'); return; }
+
+            setGistStatus('⏳ جاري التنزيل...');
+            try {
+                const res  = await fetch(`https://api.github.com/gists/${gistId}`, {
+                    headers: { Authorization: `token ${token}` }
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'فشل التنزيل');
+
+                const fileContent = data.files['expense-tracker-backup.json']?.content;
+                if (!fileContent) throw new Error('الملف غير موجود في Gist');
+
+                const backup = JSON.parse(fileContent);
+                if (!backup.expenses) throw new Error('بيانات غير صالحة');
+
+                if (!confirm('تنزيل البيانات سيستبدل البيانات الحالية. هل تريد المتابعة؟')) {
+                    setGistStatus('');
+                    return;
+                }
+
+                expenses          = backup.expenses          || [];
+                incomeSources     = backup.incomeSources     || [];
+                categoryBudgets   = backup.categoryBudgets   || {};
+                recurringExpenses = backup.recurringExpenses || [];
+
+                localStorage.setItem('expenses',          JSON.stringify(expenses));
+                localStorage.setItem('incomeSources',     JSON.stringify(incomeSources));
+                localStorage.setItem('categoryBudgets',   JSON.stringify(categoryBudgets));
+                localStorage.setItem('recurringExpenses', JSON.stringify(recurringExpenses));
+
+                renderIncomeSources();
+                renderExpenses();
+                updateSummary();
+                const exportedAt = backup.exportedAt ? new Date(backup.exportedAt).toLocaleString('ar') : '';
+                setGistStatus('✅ تم التنزيل' + (exportedAt ? ': ' + exportedAt : ''));
+                showToast('✅ تم تنزيل البيانات من GitHub');
+            } catch (err) {
+                setGistStatus('❌ ' + err.message);
+                showToast('❌ فشل التنزيل: ' + err.message);
+            }
+        }
+
+        function initGistToken() {
+            const input = document.getElementById('gistTokenInput');
+            if (input && appSettings.gistToken) {
+                input.value = appSettings.gistToken;
+            }
+            if (appSettings.gistId) {
+                setGistStatus('Gist ID: ' + appSettings.gistId.substring(0, 8) + '...');
+            }
+        }
+
         // ===== Online/Offline =====
         function updateOnlineStatus() {
             const badge = document.getElementById('offlineBadge');
@@ -2290,6 +2426,7 @@ ${expenses.map(e => `- ${e.date}: ${e.description} (${e.category}) - ${e.amount.
         migrateOldData();
         applyTheme(appSettings.theme || 'dark');
         initPinLock();
+        initGistToken();
         checkAndAddRecurring();
         renderIncomeSources();
         renderExpenses();
